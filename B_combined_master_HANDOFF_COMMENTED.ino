@@ -394,7 +394,7 @@ static HardwareSerial &CHIRP = Serial2;
 static HardwareSerial &MIDI  = Serial3;
 static const bool CHIRP_RX_ENABLED = true;
 static const bool CHIRP_FORCE_SIMPLE_MODE = false;
-static const bool SOUND_DEBUG = true;
+static const bool SOUND_DEBUG = false; // EDIT-CHANGE 12222026 changed from True to False
 
 // VT-4 scene recall
 // Roland VT-4 MIDI setup.
@@ -531,7 +531,7 @@ static const uint8_t DRIVE_FX_BANK = 3;
 static const char    DRIVE_FX_PAGE = 'A';
 static const uint16_t DRIVE_FX_CLANK_FIRST_INDEX  = 1;
 static const uint8_t  DRIVE_FX_CLANK_COUNT        = 9;
-static const uint16_t DRIVE_FX_SCRAPE_FIRST_INDEX = 10;
+static const uint16_t DRIVE_FX_SCRAPE_FIRST_INDEX = 1;
 static const uint8_t  DRIVE_FX_SCRAPE_COUNT       = 6;
 static const int16_t  DRIVE_FX_CLANK_VOLUME       = 46;
 static const int16_t  DRIVE_FX_SCRAPE_VOLUME      = 44;
@@ -1534,14 +1534,14 @@ static void updateEyeDimFade(uint32_t nowMs) {
 // To restore normal body/eye behavior, this diagnostic function must be disabled/replaced with the
 // normal renderStatusLeds() implementation that is preserved in the commented block immediately below.
 // This handoff pass intentionally leaves the operating behavior unchanged.
-static void renderStatusLeds() {
+/*static void renderStatusLeds() {
   fill_solid(leds, NUM_LEDS, CRGB(100, 0, 0));
-}
+} */
 
 
 
 
-/* NORMAL LED RENDERER (currently disabled while the diagnostic function above is active):
+// NORMAL LED RENDERER (currently disabled while the diagnostic function above is active):
 static void renderStatusLeds() {
   // Always clear first so any unlit spacer pixels stay dark.
   fill_solid(leds, NUM_LEDS, CRGB::Black);
@@ -1550,7 +1550,7 @@ static void renderStatusLeds() {
   idx = renderBodyLayout(idx);
   idx = renderEyeCenter(idx);
   idx = renderEyeRingLayout(idx);
-} */
+}
 
 static void updateStatusLeds(uint32_t nowMs) {
   // IMPORTANT:
