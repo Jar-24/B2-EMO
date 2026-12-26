@@ -262,8 +262,8 @@ static bool prevNav2SoundConn = false;
 static uint32_t nav2DpadArmAtMs = 0;
 static const uint16_t NAV2_DPAD_ARM_DELAY_MS = 120;
 
-void onInitNav1() { nav1Inited = true; Nav1->setLedOn(LED1); }
-void onInitNav2() { nav2Inited = true; Nav2->setLedOn(LED2); }
+void onInitNav1() { nav1Inited = true; Nav1->setLedOn(LED1); } 
+void onInitNav2() { nav2Inited = true; Nav2->setLedOn(LED2); } 
 
 static inline bool bothNavsConnected() {
   return Nav1->PS3NavigationConnected && Nav2->PS3NavigationConnected;
@@ -283,7 +283,7 @@ struct MotorPins {
 // before swapping code elsewhere.  If hardware is rewired, update these pin numbers to match.
 MotorPins M_FL = { 2,  3, false };    // Front Left  : PWM 2,  DIR 3
 MotorPins M_RL = { 44, 5, false };    // Rear  Left   : PWM 44, DIR 5
-MotorPins M_FR = { 6,  7, false };    // Front Right : PWM 6,  DIR 7
+MotorPins M_FR = { 6,  14, false };    // Front Right : PWM 6,  DIR 14 //change-edit-changed from pin 7 to 14 (Number 7 to 14 in code) 12232026 - Made this change as pin 7 is tied also to USB host shield in the Arduino Board
 MotorPins M_RR = { 8,  9, false };    // Rear  Right  : PWM 8,  DIR 9
 
 // ---------------------------- DRIVE TUNING ----------------------------
@@ -394,7 +394,7 @@ static HardwareSerial &CHIRP = Serial2;
 static HardwareSerial &MIDI  = Serial3;
 static const bool CHIRP_RX_ENABLED = true;
 static const bool CHIRP_FORCE_SIMPLE_MODE = false;
-static const bool SOUND_DEBUG = false; // EDIT-CHANGE 12222026 changed from True to False
+static const bool SOUND_DEBUG = false; // EDIT-CHANGE 12222026 changed from True to False _ this stops the CHIRP from sending constant status messages for debugging. only change to True for debugging
 
 // VT-4 scene recall
 // Roland VT-4 MIDI setup.
@@ -1130,7 +1130,7 @@ static void serviceRandomDriveFx(uint32_t nowMs) {
 
 
 static void updateNav2DpadArmState(uint32_t now) {
-  bool nav2Conn = Nav2->PS3NavigationConnected;
+  bool nav2Conn = Nav2->PS3NavigationConnected; 
 
   if (!nav2Conn) {
     nav2DpadArmed = false;
@@ -1143,15 +1143,15 @@ static void updateNav2DpadArmState(uint32_t now) {
     nav2DpadArmed = false;
     nav2DpadArmAtMs = 0;
     // Flush any stale click edges right at connect/reconnect.
-    Nav2->getButtonClick(UP);
-    Nav2->getButtonClick(RIGHT);
-    Nav2->getButtonClick(DOWN);
-    Nav2->getButtonClick(LEFT);
+    Nav2->getButtonClick(UP); 
+    Nav2->getButtonClick(RIGHT); 
+    Nav2->getButtonClick(DOWN); 
+    Nav2->getButtonClick(LEFT); 
     prevNav2SoundConn = true;
   }
 
-  bool dpadHeld = Nav2->getButtonPress(UP) || Nav2->getButtonPress(RIGHT) ||
-                  Nav2->getButtonPress(DOWN) || Nav2->getButtonPress(LEFT);
+  bool dpadHeld = Nav2->getButtonPress(UP) || Nav2->getButtonPress(RIGHT) ||  
+                  Nav2->getButtonPress(DOWN) || Nav2->getButtonPress(LEFT); 
 
   if (!nav2DpadArmed) {
     if (!dpadHeld) {
@@ -1159,25 +1159,25 @@ static void updateNav2DpadArmState(uint32_t now) {
       if ((uint32_t)(now - nav2DpadArmAtMs) >= NAV2_DPAD_ARM_DELAY_MS) {
         nav2DpadArmed = true;
         // Flush once more at arm time so only fresh presses count.
-        Nav2->getButtonClick(UP);
-        Nav2->getButtonClick(RIGHT);
-        Nav2->getButtonClick(DOWN);
-        Nav2->getButtonClick(LEFT);
+        Nav2->getButtonClick(UP); 
+        Nav2->getButtonClick(RIGHT); 
+        Nav2->getButtonClick(DOWN); 
+        Nav2->getButtonClick(LEFT); 
         if (SOUND_DEBUG) Serial.println(F("Nav2 D-pad armed"));
       }
     } else {
       nav2DpadArmAtMs = 0;
       // Ignore/flush any click edges while waiting for a clean release.
-      Nav2->getButtonClick(UP);
-      Nav2->getButtonClick(RIGHT);
-      Nav2->getButtonClick(DOWN);
-      Nav2->getButtonClick(LEFT);
+      Nav2->getButtonClick(UP); 
+      Nav2->getButtonClick(RIGHT); 
+      Nav2->getButtonClick(DOWN); 
+      Nav2->getButtonClick(LEFT); 
     }
   }
 }
 
 static void handleSoundControls() {
-  if (!Nav2->PS3NavigationConnected) {
+  if (!Nav2->PS3NavigationConnected) { 
     nav2DpadArmed = false;
     nav2DpadArmAtMs = 0;
     prevNav2SoundConn = false;
@@ -1187,9 +1187,9 @@ static void handleSoundControls() {
 
   updateNav2DpadArmState(millis());
 
-  const bool psHeld = Nav2->getButtonPress(PS);
+  const bool psHeld = Nav2->getButtonPress(PS); 
   const bool l1Held = Nav2->getButtonPress(L1);
-  const bool l2Held = Nav2->getButtonPress(L2);
+  const bool l2Held = Nav2->getButtonPress(L2); 
 
   const bool upClick    = nav2DpadArmed ? Nav2->getButtonClick(UP)    : false;
   const bool rightClick = nav2DpadArmed ? Nav2->getButtonClick(RIGHT) : false;
@@ -1487,14 +1487,14 @@ static void updateEyeAnimation(uint32_t nowMs) {
 }
 
 static inline bool secondary_L1_CROSS_pressed() {
-  return Nav2->PS3NavigationConnected &&
-         Nav2->getButtonPress(L1) &&
-         Nav2->getButtonClick(CROSS);
+  return Nav2->PS3NavigationConnected && 
+         Nav2->getButtonPress(L1) && 
+         Nav2->getButtonClick(CROSS); 
 }
 
 static inline bool secondary_L1_CIRCLE_pressed() {
-  return Nav2->PS3NavigationConnected &&
-         Nav2->getButtonPress(L1) &&
+  return Nav2->PS3NavigationConnected && 
+         Nav2->getButtonPress(L1) && 
          Nav2->getButtonClick(CIRCLE);
 }
 
@@ -1559,12 +1559,18 @@ static void updateStatusLeds(uint32_t nowMs) {
   // the USB Host/Bluetooth stack badly enough that the second PS3 Nav may
   // fail to connect or reconnect.  Throttle LED refreshes, and throttle
   // harder while the second controller is still coming online.
+ if (!bothNavsConnected() && nowMs <250000) { //CHANGE-EDIT-added this line 12232026 Pauses the LED controls during Navcontrller pairing
+    return; //CHANGE-EDIT-added this line 12232026 Pause interrupts completely until both controllers pair (25s fallback)
+ }
   static uint32_t lastLedShowMs = 0;
+  if (lastLedShowMs != 0 && (uint32_t)(nowMs - lastLedShowMs) <33){ //CHANGE-EDIT-added 12232026
+    return; //CHANGE-EDIT-added 12232026
+  } //CHANGE-EDIT-added 12232026
   const uint16_t minLedShowIntervalMs = bothNavsConnected() ? 33 : 150; // ~30 FPS normal, ~6 FPS during pairing
 
-  if (lastLedShowMs != 0 && (uint32_t)(nowMs - lastLedShowMs) < minLedShowIntervalMs) {
-    return;
-  }
+  //if (lastLedShowMs != 0 && (uint32_t)(nowMs - lastLedShowMs) < minLedShowIntervalMs) { //CHANGE-EDIT-Commented out 12232026
+//    return; 
+//  }
   lastLedShowMs = nowMs;
 
   updateEyeLedCombos();
@@ -2336,7 +2342,7 @@ Edge e_restore;
 static void processPrimaryControls() {
   // PRIMARY controller = Nav1 (Drive + Body/Wheels/Wheelbase/Turtle)
   PS3BT *nav = Nav1;
-  if (!Nav1->PS3NavigationConnected) return;
+  if (!Nav1->PS3NavigationConnected) return; 
 
   bool L1p = btn(nav, L1);
   bool L2p = btn(nav, L2);
@@ -2538,7 +2544,7 @@ static void processSecondaryControls() {
 
   // Track connect edge for "no head drift" behavior
   static bool lastConn = false;
-  bool conn = Nav2->PS3NavigationConnected;
+  bool conn = Nav2->PS3NavigationConnected; 
   if (conn && !lastConn) {
     g_nav2ConnectedAtMs = millis();
     g_nav2FreezeUntilMs = g_nav2ConnectedAtMs + NAV2_CONNECT_FREEZE_MS;
@@ -2730,6 +2736,7 @@ void setup() {
   pca1.begin();
   pca0.setPWMFreq(PCA_FREQ_HZ);
   pca1.setPWMFreq(PCA_FREQ_HZ);
+     Wire.setWireTimeout(3000,true); //Change-edit-add 12232026 - This prevents system lockout when upper structure is removed.
 
   initPoseToNeutral();
   applyTurtlePose();
@@ -2770,7 +2777,7 @@ void loop() {
   // Drive is allowed with ONLY the primary controller (Nav1) connected.
   // All *manual* servo/head controls are locked out unless Nav2 is also connected.
   // If Nav2 disconnects after being connected, we automatically command TURTLE.
-  if (!Nav1->PS3NavigationConnected) {
+  if (!Nav1->PS3NavigationConnected) { 
     allStop();
     stopAllRings();
     stopDriveSounds();
@@ -2808,7 +2815,7 @@ void loop() {
   x = applyExpo(applyDeadzone(x, DEADZONE), EXPO);
   y = applyExpo(applyDeadzone(y, DEADZONE), EXPO);
 
-  bool l3 = Nav1->getButtonPress(L3); // strafe
+  bool l3 = Nav1->getButtonPress(L3); // strafe 
   bool l2 = Nav1->getButtonPress(L2); // turbo
 
   float fwd = -y;     // up on stick = forward
@@ -2835,10 +2842,9 @@ void loop() {
   motorWriteRaw(M_FR, cmdFR, cap);
   motorWriteRaw(M_RL, cmdRL, cap);
   motorWriteRaw(M_RR, cmdRR, cap);
-
+ 
   updateDriveSoundsFromMotion();
   serviceRandomDriveFx(now);
-
   bool bodyMoveHeld = false;
   if (bothNavsConnected()) {
     bodyMoveHeld = dpadUp(Nav1) || dpadDown(Nav1);
@@ -2853,7 +2859,7 @@ void loop() {
     lastCmdMs = now;
 
     // Manual servo/head controls only when BOTH Nav1+Nav2 are connected
-    if (Nav2->PS3NavigationConnected) {
+    if (Nav2->PS3NavigationConnected) { 
       processPrimaryControls();   // body/wheels/wheelbase/turtle/restore (Nav1 combos)
       processSecondaryControls(); // head controls (Nav2)
     }
