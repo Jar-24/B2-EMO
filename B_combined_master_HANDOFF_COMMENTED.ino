@@ -129,7 +129,7 @@
   ---------------------------------------------
     Drive FL: PWM 2,  DIR 3
     Drive RL: PWM 44, DIR 5
-    Drive FR: PWM 6,  DIR 14 //Change-edit-add 12232026 changed from 7 to 14
+    Drive FR: PWM 6,  DIR 7
     Drive RR: PWM 8,  DIR 9
     Upper body-ring motor: PWM 10, DIR 11
     Lower body-ring motor: PWM 12, DIR 13
@@ -283,7 +283,7 @@ struct MotorPins {
 // before swapping code elsewhere.  If hardware is rewired, update these pin numbers to match.
 MotorPins M_FL = { 2,  3, false };    // Front Left  : PWM 2,  DIR 3
 MotorPins M_RL = { 44, 5, false };    // Rear  Left   : PWM 44, DIR 5
-MotorPins M_FR = { 6,  14, false };    // Front Right : PWM 6,  DIR 14 //change-edit-changed from pin 7 to 14 (Number 7 to 14 in code) 12232026 - Made this change as pin 7 is tied also to USB host shield in the Arduino Board
+MotorPins M_FR = { 6,  7, false };    // Front Right : PWM 6,  DIR 14 //change-edit-changed from pin 7 to 14 (Number 7 to 14 in code) 12232026 - Made this change as pin 7 is tied also to USB host shield in the Arduino Board
 MotorPins M_RR = { 8,  9, false };    // Rear  Right  : PWM 8,  DIR 9
 
 // ---------------------------- DRIVE TUNING ----------------------------
