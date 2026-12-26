@@ -129,7 +129,7 @@
   ---------------------------------------------
     Drive FL: PWM 2,  DIR 3
     Drive RL: PWM 44, DIR 5
-    Drive FR: PWM 6,  DIR 7
+    Drive FR: PWM 6,  DIR 14 //Change-edit-add 12232026 changed from 7 to 14
     Drive RR: PWM 8,  DIR 9
     Upper body-ring motor: PWM 10, DIR 11
     Lower body-ring motor: PWM 12, DIR 13
@@ -141,7 +141,7 @@
 
   LIBRARIES USED
   --------------
-    SPI, Wire, USB Host Shield 2.0 (PS3BT/usbhub), Adafruit_PWMServoDriver, FastLED
+    SPI - Not used, Wire - Not used, USB Host Shield 2.0 (PS3BT/usbhub) v1.7.0 by Oleg Mazurov, Adafruit_PWM Servo Driver v3.0.3 by adafruit, FastLED v3.10.09 by Daniel Garcia, Adafruit BusIO v1.17.4 by adafruit
 
   TUNING RULE OF THUMB
   --------------------
@@ -1534,15 +1534,15 @@ static void updateEyeDimFade(uint32_t nowMs) {
 // To restore normal body/eye behavior, this diagnostic function must be disabled/replaced with the
 // normal renderStatusLeds() implementation that is preserved in the commented block immediately below.
 // This handoff pass intentionally leaves the operating behavior unchanged.
-/*static void renderStatusLeds() {
+static void renderStatusLeds() { //Change-edit 12262026 removed comment mode for this function /*
   fill_solid(leds, NUM_LEDS, CRGB(100, 0, 0));
-} */
+} //Change-edit-add 12262026 removed comment mode for this function */
 
 
 
 
 // NORMAL LED RENDERER (currently disabled while the diagnostic function above is active):
-static void renderStatusLeds() {
+/* static void renderStatusLeds() {  //Change-edit-add 12262026 commented out lines 1545 - 1553
   // Always clear first so any unlit spacer pixels stay dark.
   fill_solid(leds, NUM_LEDS, CRGB::Black);
 
@@ -1550,7 +1550,7 @@ static void renderStatusLeds() {
   idx = renderBodyLayout(idx);
   idx = renderEyeCenter(idx);
   idx = renderEyeRingLayout(idx);
-}
+} */ //Change-edit-add 12262026 commented out lines 1545 - 1553
 
 static void updateStatusLeds(uint32_t nowMs) {
   // IMPORTANT:
@@ -2843,12 +2843,15 @@ void loop() {
   motorWriteRaw(M_RL, cmdRL, cap);
   motorWriteRaw(M_RR, cmdRR, cap);
  
+ if (bothNavsConnected() || now > 25000) { //Change-edit-add 12262026
   updateDriveSoundsFromMotion();
   serviceRandomDriveFx(now);
+ }  //Change-edit-add 12262026
   bool bodyMoveHeld = false;
-  if (bothNavsConnected()) {
+  if (bothNavsConnected()) { //Change-edit-add 12262026
     bodyMoveHeld = dpadUp(Nav1) || dpadDown(Nav1);
-  }
+    }
+  if (bothNavsConnected() || now > 25000) {
   updateBodyRings(now, bodyMoveHeld);
 
   // ---------------- SERVO inputs + motion tick (Nav2) ----------------
@@ -2869,12 +2872,13 @@ void loop() {
     uint16_t dtServo = (uint16_t)(now - lastServoMs);
     lastServoMs = now;
     updateServoMotion(dtServo);
-  }
-
+    }
+  } //Change-edit-add 12262026
+if (bothNavsConnected() || now > 25000) { //Change-edit-add 12262026
   serviceRandomServoFx(now);
 
   handleSoundControls();
-
+} //Change-edit-add 12262026
   // Keep LED animation and Nav2 combo handling running during normal operation.
   updateStatusLeds(now);
 }
