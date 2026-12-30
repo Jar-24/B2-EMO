@@ -1,14 +1,25 @@
 /*
-  B2EMO — DRIVE + SERVOS + SOUND + LEDs (MERGED MASTER)
-  =================================================================================================
-  OWNER / HANDOFF NOTES
-  =================================================================================================
-  This is the combined operating sketch for B.  Current B hardware uses an Arduino Mega ADK
-  (ATmega2560 + onboard USB host) with the USB Host Shield 2.0 library/PS3BT interface and TWO
-  PS3 Navigation controllers.  The library retains "USB Host Shield" naming even though the Mega ADK
-  has the host hardware onboard.
+  B2EMO - DRIVE + SERVOS + SOUND + LEDs
+  Board: Arduino Mega ADK (onboard USB host). Controllers: two PS3 Navigation.
 
-  IMPORTANT: THIS FILE HAS BEEN COMMENTED FOR HANDOFF, BUT THE OPERATING LOGIC HAS NOT BEEN CHANGED.
+  CHANGES IN THIS VERSION
+    - LEDs run the normal body/eye animation again (red test fill removed).
+      They hold their last frame while waiting for a controller, so pairing
+      is not disturbed.
+    - Restore (L1 + D-pad Right) only works while in the turtle pose.
+    - Drive ramp resets when Nav1 disconnects.
+    - Eye toggles ignore Cross/Circle presses made without L1.
+    - Serial Monitor (115200) reports controller and turtle changes.
+    - Music controls on Nav1 Cross and Circle (see CONTROLLERS below).
+
+  CHIRP SD CARD
+    Folders: 1A_Vocals, 2A_Drive, 3A_DriveFX, 3B_ServoFX, 4A_Music.
+    Files are numbered in the order they were copied to the card.
+    CHIRP.INI: #DOUBLE_TAP_TIMEOUT 0 and #MAX_STREAMS 6
+
+  IF BODY/HEAD STOP RESPONDING BUT DRIVE STILL WORKS
+    Nav2 probably dropped, which latches the turtle pose. Reconnect Nav2,
+    then press L1 + D-pad Right on Nav1.
 
   CONTROLLERS
   -----------
@@ -26,6 +37,10 @@
   L1 + D-pad Right		Restore saved pose
   L1 + D-pad Up		Wheelbase extend
   L1 + D-pad Down		Wheelbase retract
+  Cross (tap)		Play current song / unmute (restarts it if already playing)
+  Cross (double tap)		Next song
+  Circle (tap)		Mute / unmute music (the song keeps running while muted)
+  Circle (double tap)		Stop music and bring back drive and servo noises
   L1 + Cross		Body up + rear wheels up + front wheels down
   L1 + Circle		Body up + rear wheels down + front wheels up
   L2 + Cross		Body up + right wheels up + left wheels down
@@ -51,17 +66,17 @@
   L2 + D-pad Up/Right/Down/Left	Vocal slots 4/5/6/7
   L1 + D-pad Up/Right/Down/Left	Vocal slots 8/9/10/11
   L1 + L2 + D-pad Up/Right/Down/Left	Vocal slots 12/13/14/15
-  Hold PS		Stutter effect active
-  PS + D-pad Up		Pulse external amp volume up pin
-  PS + D-pad Down		Pulse external amp volume down pin
+  Hold PS		No effect now (stutter needed the VT-4, which was removed)
+  PS + D-pad Up		Pulse pin 30 (does nothing unless wired to a volume input)
+  PS + D-pad Down		Pulse pin 31 (does nothing unless wired to a volume input)
 
   Automatic actions
   Trigger		Droid action
   Nav2 disconnects after being connected	Auto-turtle / park pose
   Body not fully collapsed	Body rings randomly auto-spin
   Nav1 D-pad Up/Down body movement held		Ring override spin while body is moving
-  Any servo or ring moving	Random servo FX may play
-  Drive movement		Drive bed/tank/squeak sounds and random drive FX
+  Any servo or ring moving	Random servo FX may play (not while music is on)
+  Drive movement		Drive bed/tank/squeak sounds and random drive FX (not while music is on)
 
   CONNECTION BEHAVIOR
   -------------------
@@ -73,58 +88,6 @@
     L1+D-pad RIGHT as a generic "go to startup pose" command.
   - If Nav1 disconnects, drive motors and body-ring motors are stopped.
 
-  MOST COMMON THINGS A NEW OWNER MAY NEED TO ADJUST
-  -------------------------------------------------
-  1) DRIVE SPEED / FEEL
-       MAX_PWM, MAX_PWM_TURBO, TURN_GAIN, RAMP_RATE, DEADZONE, EXPO
-       Search for: "DRIVE TUNING"
-
-  2) DRIVE MOTOR WIRING / PINS
-       M_FL, M_FR, M_RL, M_RR
-       Each motor has a PWM pin, DIR pin, and an invert flag.
-       Search for: "DRIVE (MDD10A)"
-
-  3) SERVO CALIBRATION / SPEEDS
-       servoDef[] contains PCA board number, channel, min/max/neutral pulse, direction, and speed.
-       CAUTION: min_us/max_us are mechanical travel limits.  Change them in small increments and
-       verify clearance before commanding full travel.
-       Search for: "SERVO DEFINITIONS"
-
-  4) BODY/WHEEL MOTION SPEED
-       COMMAND_STEP_US affects body extension and wheelbase target nudging.
-       WHEEL_PCT_PER_SEC separately controls manual wheel-height movement.
-       Individual servoDef[].speed_us_per_s values are final slew-rate limits.
-
-  5) HEAD SPEED / FEEL / SAFETY
-       HEAD_DEAD, PITCH_RATE_N_PER_S, ROLL_RATE_N_PER_S, YAW_RATE_US_PER_S,
-       HEIGHT_RATE_US_PER_S, PITCH/ROLL gains, pitch-at-height limits, and TILT_DEV_US_*.
-       Head rotation also has a separate HEAD_ROT_MAX_US_PER_S safety/smoothness cap.
-
-  6) LED WIRING / PIXEL COUNTS
-       LED_PIN, LED_MAX_MA, BODY_*_PIXELS, EYE_CENTER_PIXELS, RING_*_PIXELS, brightness constants.
-       The pixel counts include physical "gap" pixels that must still be counted in the WS2812 data chain.
-
-       *** CURRENT IMPORTANT LED STATE ***
-       renderStatusLeds() below is currently an ALL-PIXELS SOLID-RED DIAGNOSTIC TEST.
-       The normal body/eye renderer is immediately below it but commented out.  Therefore the normal
-       flicker, eye-ring toggle, and eye-dim calculations still run, but their visual pattern is overwritten
-       by the solid-red test renderer.  This was intentionally NOT changed in this handoff-comment pass.
-
-  7) BODY RING MOTORS
-       RING_*_PWM_PIN / DIR_PIN, RING_PWM_MIN/MAX, and random run/idle time constants.
-
-  8) SOUND / CHIRP / VT-4
-       CHIRP is Serial2 (Mega TX2=16, RX2=17), VT-4 MIDI is Serial3 (TX3=14, RX3=15).
-       AMP_VOL_UP_PIN and AMP_VOL_DN_PIN pulse the external amp-volume interface.
-       VOCALS[] maps the 16 Nav2 D-pad sound slots.
-       DRIVE_LOOP_SETS and the *_VOLUME / threshold constants tune movement audio.
-
-  9) PCA9685 SERVO BOARDS / I2C
-       PCA0 = address 0x40; PCA1 = address 0x41; both run at 50 Hz.
-       This sketch DOES NOT define or drive a PCA9685 OE (Output Enable) pin.
-       Do not assume an old "OE = Arduino pin 22" note applies to this file.  If OE wiring is changed,
-       verify the hardware behavior and add explicit OE control code if needed.
-
   PIN QUICK REFERENCE (Arduino Mega numbering)
   ---------------------------------------------
     Drive FL: PWM 2,  DIR 3
@@ -135,13 +98,13 @@
     Lower body-ring motor: PWM 12, DIR 13
     CHIRP Serial2: TX2 16 / RX2 17
     I2C/PCA9685: SDA 20 / SCL 21 (also duplicated on the Mega R3 SDA/SCL header)
-    VT-4 MIDI Serial3: TX3 14 / RX3 15
+    Serial3 TX3 14 / RX3 15: old VT-4 MIDI output (VT-4 removed)
     Amp volume UP/DOWN: 30 / 31
     WS2812 LED data: 46
 
   LIBRARIES USED
   --------------
-    SPI - Not used, Wire - Not used, USB Host Shield 2.0 (PS3BT/usbhub) v1.7.0 by Oleg Mazurov, Adafruit_PWM Servo Driver v3.0.3 by adafruit, FastLED v3.10.09 by Daniel Garcia, Adafruit BusIO v1.17.4 by adafruit
+    SPI, Wire, USB Host Shield 2.0 (PS3BT/usbhub) v1.7.0 by Oleg Mazurov, Adafruit_PWM Servo Driver v3.0.3 by adafruit, FastLED v3.10.09 by Daniel Garcia, Adafruit BusIO v1.17.4 by adafruit
 
   TUNING RULE OF THUMB
   --------------------
@@ -262,9 +225,12 @@ static bool prevNav2SoundConn = false;
 static uint32_t nav2DpadArmAtMs = 0;
 static const uint16_t NAV2_DPAD_ARM_DELAY_MS = 120;
 
+// Marks Nav1 connected and lights its LED 1.
 void onInitNav1() { nav1Inited = true; Nav1->setLedOn(LED1); } 
+// Marks Nav2 connected and lights its LED 2.
 void onInitNav2() { nav2Inited = true; Nav2->setLedOn(LED2); } 
 
+// True when both controllers are connected.
 static inline bool bothNavsConnected() {
   return Nav1->PS3NavigationConnected && Nav2->PS3NavigationConnected;
 }
@@ -308,6 +274,7 @@ float   TURN_GAIN = 0.75f;
 float   RAMP_RATE = 4.0f;
 
 // Drive helpers
+// Limits a number to the range lo..hi.
 static inline float clampf(float v, float lo, float hi) {
   if (v < lo) return lo;
   if (v > hi) return hi;
@@ -315,6 +282,7 @@ static inline float clampf(float v, float lo, float hi) {
 }
 
 // Generic shaping helpers (used by drive + head)
+// Ignores small drive-stick movement and rescales the rest.
 static inline float applyDeadzone(float v, float dz) {
   float a = (v >= 0) ? v : -v;
   if (a < dz) return 0.0f;
@@ -322,18 +290,20 @@ static inline float applyDeadzone(float v, float dz) {
   float t = (a - dz) / (1.0f - dz);
   return sign * clampf(t, 0.0f, 1.0f);
 }
+// Softens stick response near centre.
 static inline float applyExpo(float v, float expo) {
   // linear*(1-expo) + cubic*expo
   return (v * (1.0f - expo)) + (v * v * v * expo);
 }
 
 
-
+// Converts a raw stick value (0..255) to -1..+1.
 static inline float stickToNorm(uint8_t raw) {
   int v = (int)raw - STICK_CENTER;     // ~ -127..+128
   float n = (float)v / 127.0f;
   return clampf(n, -1.0f, 1.0f);
 }
+// Sets one drive motor's direction and speed.
 static void motorWriteRaw(const MotorPins &m, float cmd /* -1..+1 */, uint8_t pwmCap) {
   cmd = clampf(cmd, -1.0f, 1.0f);
   if (m.invert) cmd = -cmd;
@@ -346,6 +316,7 @@ static void motorWriteRaw(const MotorPins &m, float cmd /* -1..+1 */, uint8_t pw
   digitalWrite(m.dir, forward ? HIGH : LOW);
   analogWrite(m.pwm, pwm);
 }
+// Ramps a value toward its target at a limited rate.
 static inline float slewLimit(float target, float current, float ratePerSec, float dt) {
   float delta = target - current;
   float maxStep = ratePerSec * dt;
@@ -353,6 +324,7 @@ static inline float slewLimit(float target, float current, float ratePerSec, flo
   if (delta < -maxStep) delta = -maxStep;
   return current + delta;
 }
+// Turns forward/strafe/rotate into four wheel speeds.
 static inline void mixMecanum(float fwd, float strafe, float rot,
                               float &oFL, float &oFR, float &oRL, float &oRR) {
   // Standard mecanum mix
@@ -370,6 +342,7 @@ static inline void mixMecanum(float fwd, float strafe, float rot,
     oFL /= m; oFR /= m; oRL /= m; oRR /= m;
   }
 }
+// Stops all four drive motors.
 static void allStop() {
   motorWriteRaw(M_FL, 0, 0);
   motorWriteRaw(M_FR, 0, 0);
@@ -399,6 +372,7 @@ static const bool SOUND_DEBUG = false; // EDIT-CHANGE 12222026 changed from True
 // VT-4 scene recall
 // Roland VT-4 MIDI setup.
 // Change these only if the VT-4 MIDI channel or stored scene numbers are changed.
+// VT-4 HAS BEEN REMOVED: this code still runs but has no effect.
 // Scene recall is sent as MIDI Program Change; PS-hold toggles between NORMAL and STUTTER.
 static const uint8_t VT4_MIDI_CH = 1;
 static const uint8_t VT4_SCENE_NORMAL  = 1;
@@ -412,12 +386,14 @@ static const uint8_t AMP_VOL_UP_PIN = 30;
 static const uint8_t AMP_VOL_DN_PIN = 31;
 static const uint16_t AMP_BUTTON_PRESS_MS = 150;
 
+// Presses an amplifier volume button (blocks for 150 ms).
 static void pulseAmpButton(uint8_t pin) {
   digitalWrite(pin, HIGH);
   delay(AMP_BUTTON_PRESS_MS);
   digitalWrite(pin, LOW);
 }
 
+// Sends one text command to the CHIRP sound board.
 static void chirpSendLine(const char *line) {
   CHIRP.print(line);
   CHIRP.print("\r\n");
@@ -428,16 +404,19 @@ static void chirpSendLine(const char *line) {
   }
 }
 
+// Stops all CHIRP audio.
 static void chirpStopAll() {
   chirpSendLine("STOP");
 }
 
+// Stops one CHIRP audio stream.
 static void chirpStopStream(int stream) {
   char buf[24];
   snprintf(buf, sizeof(buf), "STOP:%d", stream);
   chirpSendLine(buf);
 }
 
+// Asks CHIRP to play a sound.
 static void chirpPlay(uint16_t index, uint8_t bank, char page, int16_t volume) {
   char buf[64];
   if (volume >= 0) {
@@ -448,12 +427,14 @@ static void chirpPlay(uint16_t index, uint8_t bank, char page, int16_t volume) {
   chirpSendLine(buf);
 }
 
+// Sets CHIRP master volume.
 static void chirpSetGlobalVolume(uint8_t vol0to99) {
   char buf[16];
   snprintf(buf, sizeof(buf), "VOL:%u", (unsigned)vol0to99);
   chirpSendLine(buf);
 }
 
+// Sets the volume of one stream.
 static void chirpSetStreamVolume(int stream, uint8_t vol0to99) {
   if (stream < 0) return;
   char buf[24];
@@ -467,12 +448,14 @@ static void chirpSetStreamVolume(int stream, uint8_t vol0to99) {
   }
 }
 
+// Sends a MIDI program change to the VT-4.
 static void midiProgramChange(uint8_t channel1to16, uint8_t program0to127) {
   uint8_t status = 0xC0 | ((channel1to16 - 1) & 0x0F);
   MIDI.write(status);
   MIDI.write(program0to127 & 0x7F);
 }
 
+// Sends a MIDI control change to the VT-4.
 static void midiControlChange(uint8_t channel1to16, uint8_t controller, uint8_t value) {
   uint8_t status = 0xB0 | ((channel1to16 - 1) & 0x0F);
   MIDI.write(status);
@@ -480,6 +463,7 @@ static void midiControlChange(uint8_t channel1to16, uint8_t controller, uint8_t 
   MIDI.write(value & 0x7F);
 }
 
+// Waits for the VT-4 to boot, then selects the normal voice.
 static void vt4RecallNormalSceneAtStartup() {
   // If startup feels "hung" for a few seconds, this intentional delay gives the VT-4 time to boot
   // before the sketch sends bypass/scene MIDI commands.
@@ -489,6 +473,7 @@ static void vt4RecallNormalSceneAtStartup() {
   midiProgramChange(VT4_MIDI_CH, VT4_SCENE_NORMAL);
 }
 
+// Switches the VT-4 stutter voice on or off.
 static void setStutterActive(bool active) {
   static bool wasActive = false;
   if (active == wasActive) return;
@@ -619,6 +604,15 @@ static int driveBedStream = -1;
 static int tankTracksStream = -1;
 static int squeakyDriveStream = -1;
 static int lastVocalStream = -1;
+
+// ---- Music (folder 4A_Music on the CHIRP card) ----
+static const uint8_t TARGET_MUSIC = 6;
+static const uint8_t SONG_COUNT   = 3;    // set to the number of songs
+static const uint8_t MUSIC_VOLUME = 60;   // 0..99
+static int     musicStream = -1;
+static bool    musicMode   = false;       // true = drive and servo noises off
+static bool    musicMuted  = false;
+static uint8_t currentSong = 1;
 static int8_t currentDriveBand = -1;
 static int8_t desiredDriveBand = -1;
 static bool restartDriveBed = false;
@@ -648,6 +642,7 @@ static uint32_t nextRandomServoFxAtMs = 0;
 static int servoFxStream = -1;
 static bool servoFxStopWhenMotionEnds = false;
 
+// Remembers what a PLAY command was for until CHIRP replies.
 static bool enqueuePendingTarget(uint8_t target) {
   uint8_t nextTail = (uint8_t)((pendingPlayTail + 1) % (sizeof(pendingPlayQueue) / sizeof(pendingPlayQueue[0])));
   if (nextTail == pendingPlayHead) return false;
@@ -656,6 +651,7 @@ static bool enqueuePendingTarget(uint8_t target) {
   return true;
 }
 
+// Takes the oldest remembered PLAY purpose.
 static uint8_t dequeuePendingTarget() {
   if (pendingPlayHead == pendingPlayTail) return TARGET_NONE;
   uint8_t target = pendingPlayQueue[pendingPlayHead];
@@ -663,6 +659,7 @@ static uint8_t dequeuePendingTarget() {
   return target;
 }
 
+// Checks whether a PLAY of this kind is still awaiting a reply.
 static bool pendingQueueHasTarget(uint8_t wantedTarget) {
   uint8_t i = pendingPlayHead;
   while (i != pendingPlayTail) {
@@ -672,13 +669,16 @@ static bool pendingQueueHasTarget(uint8_t wantedTarget) {
   return false;
 }
 
+// Plays a sound and tracks its stream so it can be stopped.
 static void chirpPlayTracked(uint8_t target, uint16_t index, uint8_t bank, char page, int16_t volume) {
   enqueuePendingTarget(target);
   chirpPlay(index, bank, page, volume);
 }
 
+// Forgets a stream that has stopped.
 static void clearTrackedStreamById(int streamId) {
   if (streamId < 0) return;
+  if (musicStream == streamId) musicStream = -1;
   if (driveBedStream == streamId) {
     driveBedStream = -1;
     if (desiredDriveBand >= 0) restartDriveBed = true;
@@ -697,6 +697,7 @@ static void clearTrackedStreamById(int streamId) {
   }
 }
 
+// Stops a tracked stream if it is playing.
 static void stopTrackedStream(int &streamRef) {
   if (streamRef >= 0) {
     chirpStopStream(streamRef);
@@ -704,6 +705,7 @@ static void stopTrackedStream(int &streamRef) {
   }
 }
 
+// Picks slow/medium/fast sound band, with hysteresis.
 static int8_t drivePercentToBand(uint8_t pct, int8_t currentBand) {
   if (currentBand < 0) {
     if (pct <= DRIVE_SOUND_STOP_PERCENT) return -1;
@@ -739,6 +741,7 @@ static int8_t drivePercentToBand(uint8_t pct, int8_t currentBand) {
   }
 }
 
+// Current drive speed as 0..100.
 static uint8_t currentDriveCommandPercent() {
   float m = fabs(cmdFL);
   if (fabs(cmdFR) > m) m = fabs(cmdFR);
@@ -754,6 +757,7 @@ static uint8_t currentDriveCommandPercent() {
   return (uint8_t)(effective * 100.0f + 0.5f);
 }
 
+// Clears the drive-sound fade variables.
 static void resetDriveFadeState() {
   lastAppliedDriveBedVolume = -1;
   lastAppliedTankTrackVolume = -1;
@@ -764,6 +768,7 @@ static void resetDriveFadeState() {
   lastDriveFadeDebugMs = 0;
 }
 
+// Reduces a loop volume while fading out.
 static int16_t scaleDriveLoopVolume(int16_t baseVol, uint8_t drivePct) {
   if (driveStopFadeActive) {
     uint32_t elapsed = millis() - driveStopFadeStartMs;
@@ -787,6 +792,7 @@ static int16_t scaleDriveLoopVolume(int16_t baseVol, uint8_t drivePct) {
   return scaled;
 }
 
+// Applies the fade volume to the drive loops.
 static void applyDriveFadeVolumes(uint8_t drivePct) {
   if (!driveStopFadeActive) {
     if (lastAppliedGlobalFadeVolume != CHIRP_GLOBAL_BASE_VOLUME) {
@@ -816,6 +822,7 @@ static void applyDriveFadeVolumes(uint8_t drivePct) {
   }
 }
 
+// Starts the loop sounds for a speed band.
 static void startDriveBand(int8_t band, bool immediateFullLayerStart = false) {
   if (band < 0 || band > 2) return;
   const DriveLoopSet &set = DRIVE_LOOP_SETS[band];
@@ -852,6 +859,7 @@ static void startDriveBand(int8_t band, bool immediateFullLayerStart = false) {
   }
 }
 
+// Stops all drive loop sounds.
 static void stopDriveSounds() {
   bool hadDriveActivity =
       (desiredDriveBand >= 0) || (currentDriveBand >= 0) ||
@@ -880,11 +888,13 @@ static void stopDriveSounds() {
   stopTrackedStream(tankTracksStream);
   stopTrackedStream(squeakyDriveStream);
 
-  if (hadDriveActivity && !vocalActiveOrPending) {
+  if (hadDriveActivity && !vocalActiveOrPending &&
+      musicStream < 0 && !pendingQueueHasTarget(TARGET_MUSIC)) {
     chirpStopAll();
   }
 }
 
+// Matches drive sounds to the current speed.
 static void updateDriveSoundsFromMotion() {
   uint8_t drivePct = currentDriveCommandPercent();
   int8_t newBand = drivePercentToBand(drivePct, desiredDriveBand);
@@ -965,7 +975,7 @@ static void updateDriveSoundsFromMotion() {
 }
 
 
-
+// Restarts drive loops and handles delayed starts.
 static void serviceDriveLoopRestarts() {
   if (desiredDriveBand < 0 || desiredDriveBand > 2) return;
   const DriveLoopSet &set = DRIVE_LOOP_SETS[desiredDriveBand];
@@ -993,6 +1003,7 @@ static void serviceDriveLoopRestarts() {
   }
 }
 
+// Processes one reply line from CHIRP.
 static void handleChirpLine(const char *line) {
   if (strncmp(line, "S:", 2) != 0) return;
 
@@ -1005,6 +1016,7 @@ static void handleChirpLine(const char *line) {
       case TARGET_TANK_TRACKS:   tankTracksStream = stream;  break;
       case TARGET_SQUEAKY_DRIVE: squeakyDriveStream = stream; break;
       case TARGET_SERVO_FX:      servoFxStream = stream;     break;
+      case TARGET_MUSIC:         musicStream = stream;       break;
       default: break;
     }
   }
@@ -1015,6 +1027,7 @@ static void handleChirpLine(const char *line) {
   }
 }
 
+// Reads CHIRP serial data without blocking.
 static void pollChirpRx() {
   if (!CHIRP_RX_ENABLED) return;
   static char line[128];
@@ -1034,6 +1047,7 @@ static void pollChirpRx() {
   }
 }
 
+// Plays one of the 16 voice lines.
 static void playVocalBySlot(uint8_t slot0based) {
   if (slot0based >= (sizeof(VOCALS) / sizeof(VOCALS[0]))) return;
 
@@ -1064,7 +1078,7 @@ static void playVocalBySlot(uint8_t slot0based) {
 }
 
 
-
+// Picks the wait before the next drive sound effect.
 static uint32_t chooseNextRandomDriveFxDelayMs(uint8_t drivePct) {
   uint32_t minGap = DRIVE_FX_MIN_GAP_MS;
   uint32_t maxGap = DRIVE_FX_MAX_GAP_MS;
@@ -1080,11 +1094,13 @@ static uint32_t chooseNextRandomDriveFxDelayMs(uint8_t drivePct) {
   return minGap + (uint32_t)random((long)(maxGap - minGap + 1UL));
 }
 
+// Resets the drive effect timer.
 static void resetRandomDriveFxScheduler(uint32_t nowMs, bool keepArmed) {
   randomDriveFxArmed = keepArmed;
   nextRandomDriveFxAtMs = nowMs + DRIVE_FX_RESTART_DELAY_MS;
 }
 
+// Plays a random clank or scrape.
 static void triggerRandomDriveFx(uint8_t drivePct) {
   bool chooseScrape = (random(100) < ((drivePct >= 45) ? 45 : 28));
 
@@ -1105,6 +1121,7 @@ static void triggerRandomDriveFx(uint8_t drivePct) {
   }
 }
 
+// Plays random effects while driving.
 static void serviceRandomDriveFx(uint32_t nowMs) {
   uint8_t drivePct = currentDriveCommandPercent();
   bool driveRunning = (desiredDriveBand >= 0) || (currentDriveBand >= 0) ||
@@ -1129,6 +1146,7 @@ static void serviceRandomDriveFx(uint32_t nowMs) {
 }
 
 
+// Ignores Nav2 D-pad clicks until it is released after connecting.
 static void updateNav2DpadArmState(uint32_t now) {
   bool nav2Conn = Nav2->PS3NavigationConnected; 
 
@@ -1176,6 +1194,79 @@ static void updateNav2DpadArmState(uint32_t now) {
   }
 }
 
+// Starts (or restarts) a song and turns off the automatic noises.
+static void startSong(uint8_t song) {
+  if (!musicMode) {
+    stopDriveSounds();
+    stopTrackedStream(servoFxStream);
+    musicMode = true;
+  }
+  stopTrackedStream(musicStream);
+  musicMuted = false;
+  currentSong = song;
+  chirpPlayTracked(TARGET_MUSIC, currentSong, 4, 'A', MUSIC_VOLUME);
+}
+
+// Mutes or unmutes the song. It keeps playing silently while muted.
+static void setMusicMuted(bool mute) {
+  if (musicStream < 0) return;
+  musicMuted = mute;
+  chirpSetStreamVolume(musicStream, mute ? 0 : MUSIC_VOLUME);
+}
+
+// Stops the music and brings back the normal noises.
+static void stopMusic() {
+  stopTrackedStream(musicStream);
+  musicMode = false;
+  musicMuted = false;
+}
+
+// Nav1 Cross:  tap = play (or unmute),  double tap = next song.
+// Nav1 Circle: tap = mute/unmute,       double tap = stop music.
+// A single tap acts after DOUBLE_TAP_MS, once no second tap has arrived.
+static void handleMusicButtons() {
+  const uint32_t DOUBLE_TAP_MS = 400;
+  static uint32_t crossAt = 0, circleAt = 0;   // 0 = no tap waiting
+
+  const bool cross  = Nav1->getButtonClick(CROSS);
+  const bool circle = Nav1->getButtonClick(CIRCLE);
+  const uint32_t now = millis();
+
+  // L1/L2 + Cross/Circle move the body, so they never control music.
+  if (Nav1->getButtonPress(L1) || Nav1->getButtonPress(L2)) {
+    crossAt = circleAt = 0;
+    return;
+  }
+
+  if (cross) {
+    if (crossAt) {                       // second tap: next song
+      crossAt = 0;
+      startSong((currentSong % SONG_COUNT) + 1);
+    } else {
+      crossAt = now;
+    }
+  }
+  if (crossAt && now - crossAt > DOUBLE_TAP_MS) {
+    crossAt = 0;
+    if (musicMode && musicMuted) setMusicMuted(false);
+    else startSong(currentSong);
+  }
+
+  if (circle) {
+    if (circleAt) {                      // second tap: stop
+      circleAt = 0;
+      stopMusic();
+    } else {
+      circleAt = now;
+    }
+  }
+  if (circleAt && now - circleAt > DOUBLE_TAP_MS) {
+    circleAt = 0;
+    if (musicMode) setMusicMuted(!musicMuted);
+  }
+}
+
+// Nav2 sound buttons: voice lines, plus the old amp volume pulses and VT-4 stutter.
 static void handleSoundControls() {
   if (!Nav2->PS3NavigationConnected) { 
     nav2DpadArmed = false;
@@ -1315,8 +1406,6 @@ static uint16_t renderEyeRingLayout(uint16_t startIdx);
 static uint8_t chooseBodyFlickerTarget();
 static void updateBodyFlicker(BodyFlickerGroup &group, uint32_t nowMs);
 static void updateEyeAnimation(uint32_t nowMs);
-static inline bool secondary_L1_CROSS_pressed();
-static inline bool secondary_L1_CIRCLE_pressed();
 static void updateEyeLedCombos();
 static void updateEyeDimFade(uint32_t nowMs);
 static void renderStatusLeds();
@@ -1355,18 +1444,22 @@ const uint32_t EYE_DIM_FADE_MS        = 2000UL;
 uint8_t eyeDimBlend = 0;  // 0 = normal brightness, 255 = fully dimmed
 uint32_t eyeDimFadeLastMs = 0;
 
+// Random number from minVal to maxVal.
 static inline uint32_t randomRangeUL(uint32_t minVal, uint32_t maxVal) {
   return minVal + (uint32_t)random((long)(maxVal - minVal + 1UL));
 }
 
+// Sets a run of pixels to red at a given brightness.
 static void fillRangeRed(uint16_t startIdx, uint16_t count, uint8_t brightness) {
   for (uint16_t i = startIdx; i < (startIdx + count) && i < NUM_LEDS; i++) leds[i] = CRGB(brightness, 0, 0);
 }
 
+// Turns off a run of pixels.
 static void fillRangeOff(uint16_t startIdx, uint16_t count) {
   for (uint16_t i = startIdx; i < (startIdx + count) && i < NUM_LEDS; i++) leds[i] = CRGB::Black;
 }
 
+// Draws the body lights; returns the next pixel index.
 static uint16_t renderBodyLayout(uint16_t startIdx) {
   uint16_t idx = startIdx;
 
@@ -1382,6 +1475,7 @@ static uint16_t renderBodyLayout(uint16_t startIdx) {
   return idx;
 }
 
+// Draws the eye centre; returns the next pixel index.
 static uint16_t renderEyeCenter(uint16_t startIdx) {
   uint8_t eyeBrightnessToShow = (uint8_t)(
     ((uint16_t)(255 - eyeDimBlend) * (uint16_t)eyeCurrentBrightness +
@@ -1391,6 +1485,7 @@ static uint16_t renderEyeCenter(uint16_t startIdx) {
   return startIdx + EYE_CENTER_PIXELS;
 }
 
+// Draws the eye ring; returns the next pixel index.
 static uint16_t renderEyeRingLayout(uint16_t startIdx) {
   uint16_t idx = startIdx;
   uint8_t ringBrightnessToShow = (uint8_t)(
@@ -1414,6 +1509,7 @@ static uint16_t renderEyeRingLayout(uint16_t startIdx) {
   return idx;
 }
 
+// Picks the next body flicker brightness.
 static uint8_t chooseBodyFlickerTarget() {
   int r = random(100);
 
@@ -1423,6 +1519,7 @@ static uint8_t chooseBodyFlickerTarget() {
   return 78;               // occasional brighter pulse
 }
 
+// Moves one body light group toward its flicker target.
 static void updateBodyFlicker(BodyFlickerGroup &group, uint32_t nowMs) {
   if ((int32_t)(nowMs - group.nextChangeMs) >= 0) {
     // Occasional quick double-pulse or triple-pulse like tired electronics.
@@ -1460,6 +1557,7 @@ static void updateBodyFlicker(BodyFlickerGroup &group, uint32_t nowMs) {
   }
 }
 
+// Updates the eye breathing effect.
 static void updateEyeAnimation(uint32_t nowMs) {
   if ((int32_t)(nowMs - eyeNextUpdateMs) >= 0) {
     eyeNextUpdateMs = nowMs + eyeFadeIntervalMs;
@@ -1486,28 +1584,17 @@ static void updateEyeAnimation(uint32_t nowMs) {
   }
 }
 
-static inline bool secondary_L1_CROSS_pressed() {
-  return Nav2->PS3NavigationConnected && 
-         Nav2->getButtonPress(L1) && 
-         Nav2->getButtonClick(CROSS); 
-}
-
-static inline bool secondary_L1_CIRCLE_pressed() {
-  return Nav2->PS3NavigationConnected && 
-         Nav2->getButtonPress(L1) && 
-         Nav2->getButtonClick(CIRCLE);
-}
-
+// L1 + Cross toggles the eye ring; L1 + Circle toggles eye dimming (Nav2).
 static void updateEyeLedCombos() {
-  if (secondary_L1_CROSS_pressed()) {
-    eyeRingEnabled = !eyeRingEnabled;
-  }
-
-  if (secondary_L1_CIRCLE_pressed()) {
-    eyeLedDimmed = !eyeLedDimmed;
-  }
+  if (!Nav2->PS3NavigationConnected) return;
+  const bool l1     = Nav2->getButtonPress(L1);
+  const bool cross  = Nav2->getButtonClick(CROSS);   // always consume the click
+  const bool circle = Nav2->getButtonClick(CIRCLE);
+  if (l1 && cross)  eyeRingEnabled = !eyeRingEnabled;
+  if (l1 && circle) eyeLedDimmed = !eyeLedDimmed;
 }
 
+// Fades smoothly between normal and dim eyes.
 static void updateEyeDimFade(uint32_t nowMs) {
   uint32_t elapsed = nowMs - eyeDimFadeLastMs;
   eyeDimFadeLastMs = nowMs;
@@ -1526,54 +1613,39 @@ static void updateEyeDimFade(uint32_t nowMs) {
 }
 
 
-
-
-// !!! LED DIAGNOSTIC MODE CURRENTLY ENABLED !!!
-// This deliberately ignores the normal body/eye layout and fills EVERY counted pixel solid red.
-// CRGB(100,0,0) controls the diagnostic red intensity before global brightness/power limiting.
-// To restore normal body/eye behavior, this diagnostic function must be disabled/replaced with the
-// normal renderStatusLeds() implementation that is preserved in the commented block immediately below.
-// This handoff pass intentionally leaves the operating behavior unchanged.
-static void renderStatusLeds() { //Change-edit 12262026 removed comment mode for this function /*
-  fill_solid(leds, NUM_LEDS, CRGB(100, 0, 0));
-} //Change-edit-add 12262026 removed comment mode for this function */
-
-
-
-
-// NORMAL LED RENDERER (currently disabled while the diagnostic function above is active):
-/* static void renderStatusLeds() {  //Change-edit-add 12262026 commented out lines 1545 - 1553
-  // Always clear first so any unlit spacer pixels stay dark.
+// Draws one complete frame (body lights, eye centre, eye ring) into leds[].
+static void renderStatusLeds() {
+  // Clear first so unlit spacer pixels stay dark.
   fill_solid(leds, NUM_LEDS, CRGB::Black);
-
   uint16_t idx = 0;
   idx = renderBodyLayout(idx);
   idx = renderEyeCenter(idx);
   idx = renderEyeRingLayout(idx);
-} */ //Change-edit-add 12262026 commented out lines 1545 - 1553
+}
 
+// How long the LEDs stay frozen after boot, or after a controller drops,
+// so that pairing is not disturbed. After this they animate slowly.
+const uint32_t LED_PAIRING_HOLD_MS = 250000UL;
+const uint16_t LED_FRAME_MS        = 33;    // both controllers connected
+const uint16_t LED_SLOW_FRAME_MS   = 150;   // one controller still missing
+
+// Advances the LED animation and sends it to the strip when it is safe to.
+// FastLED.show() turns interrupts off while it sends all 211 pixels, which can
+// stop the second controller from connecting. The strip keeps its last frame
+// when we skip show(), so the lights stay on.
 static void updateStatusLeds(uint32_t nowMs) {
-  // IMPORTANT:
-  // FastLED.show() disables interrupts while it clocks out WS2812 data.
-  // With the expanded 211-pixel layout, doing that every loop can starve
-  // the USB Host/Bluetooth stack badly enough that the second PS3 Nav may
-  // fail to connect or reconnect.  Throttle LED refreshes, and throttle
-  // harder while the second controller is still coming online.
- if (!bothNavsConnected() && nowMs <250000) { //CHANGE-EDIT-added this line 12232026 Pauses the LED controls during Navcontrller pairing
-    return; //CHANGE-EDIT-added this line 12232026 Pause interrupts completely until both controllers pair (25s fallback)
- }
-  static uint32_t lastLedShowMs = 0;
-  if (lastLedShowMs != 0 && (uint32_t)(nowMs - lastLedShowMs) <33){ //CHANGE-EDIT-added 12232026
-    return; //CHANGE-EDIT-added 12232026
-  } //CHANGE-EDIT-added 12232026
-  const uint16_t minLedShowIntervalMs = bothNavsConnected() ? 33 : 150; // ~30 FPS normal, ~6 FPS during pairing
+  static uint32_t lastBothMs = 0;
+  static uint32_t lastShowMs = 0;
 
-  //if (lastLedShowMs != 0 && (uint32_t)(nowMs - lastLedShowMs) < minLedShowIntervalMs) { //CHANGE-EDIT-Commented out 12232026
-//    return; 
-//  }
-  lastLedShowMs = nowMs;
+  updateEyeLedCombos();   // read every pass so button presses are not missed
 
-  updateEyeLedCombos();
+  const bool both = bothNavsConnected();
+  if (both) lastBothMs = nowMs;
+  else if (nowMs - lastBothMs < LED_PAIRING_HOLD_MS) return;
+
+  if (nowMs - lastShowMs < (both ? LED_FRAME_MS : LED_SLOW_FRAME_MS)) return;
+  lastShowMs = nowMs;
+
   updateBodyFlicker(bodyLed1, nowMs);
   updateBodyFlicker(bodyLed2, nowMs);
   updateEyeAnimation(nowMs);
@@ -1613,41 +1685,49 @@ static uint8_t  ringPwm[2]     = { 0,     0     };
 static uint32_t ringNextMs[2]  = { 0,     0     };
 static bool     ringOverride   = false;
 
+// PWM pin for a body ring (0 upper, 1 lower).
 static inline uint8_t ringPwmPin(uint8_t idx) {
   return (idx == 0) ? RING_UPPER_PWM_PIN : RING_LOWER_PWM_PIN;
 }
 
+// Direction pin for a body ring.
 static inline uint8_t ringDirPin(uint8_t idx) {
   return (idx == 0) ? RING_UPPER_DIR_PIN : RING_LOWER_DIR_PIN;
 }
 
+// Drives one body ring motor.
 static void ringWriteIndex(uint8_t idx, bool forward, uint8_t pwm) {
   digitalWrite(ringDirPin(idx), forward ? HIGH : LOW);
   analogWrite(ringPwmPin(idx), pwm);
 }
 
+// Stops one body ring.
 static void stopRingIndex(uint8_t idx) {
   ringRunning[idx] = false;
   ringWriteIndex(idx, ringForward[idx], 0);
 }
 
+// Stops both body rings.
 static void stopAllRings() {
   stopRingIndex(0);
   stopRingIndex(1);
   ringOverride = false;
 }
 
+// True when the body is fully down (rings must not spin).
 static bool bodyFullyCollapsed() {
   return (abs((int)current_us[S_UPPER_BODY_EXT] - (int)servoDef[S_UPPER_BODY_EXT].min_us) <= BODY_COLLAPSED_DEADBAND_US) &&
          (abs((int)current_us[S_LOWER_BODY_EXT] - (int)servoDef[S_LOWER_BODY_EXT].max_us) <= BODY_COLLAPSED_DEADBAND_US);
 }
 
+// Rests a ring for a random time.
 static void scheduleRingIdleIndex(uint8_t idx, uint32_t nowMs) {
   ringIdle[idx] = true;
   stopRingIndex(idx);
   ringNextMs[idx] = nowMs + (uint32_t)random((long)RING_IDLE_MIN_MS, (long)RING_IDLE_MAX_MS + 1L);
 }
 
+// Spins a ring for a random time, speed and direction.
 static void scheduleRingRunIndex(uint8_t idx, uint32_t nowMs) {
   ringIdle[idx] = false;
   ringForward[idx] = (random(0L, 2L) == 0L);
@@ -1657,12 +1737,14 @@ static void scheduleRingRunIndex(uint8_t idx, uint32_t nowMs) {
   ringNextMs[idx] = nowMs + (uint32_t)random((long)RING_RUN_MIN_MS, (long)RING_RUN_MAX_MS + 1L);
 }
 
+// Alternates a ring between resting and spinning.
 static void updateAutoRingIndex(uint8_t idx, uint32_t nowMs) {
   if ((int32_t)(nowMs - ringNextMs[idx]) < 0) return;
   if (ringIdle[idx]) scheduleRingRunIndex(idx, nowMs);
   else               scheduleRingIdleIndex(idx, nowMs);
 }
 
+// Spins both rings while the body is being moved.
 static void startRingOverrideIfNeeded() {
   if (ringOverride) return;
   ringOverride = true;
@@ -1675,6 +1757,7 @@ static void startRingOverrideIfNeeded() {
   }
 }
 
+// Runs all body ring behaviour.
 static void updateBodyRings(uint32_t nowMs, bool bodyMoveHeld) {
   if (bodyFullyCollapsed()) {
     stopAllRings();
@@ -1696,6 +1779,7 @@ static void updateBodyRings(uint32_t nowMs, bool bodyMoveHeld) {
   updateAutoRingIndex(1, nowMs);
 }
 
+// True if any servo or ring is in motion.
 static bool anyServoOrRingMoving() {
   for (uint8_t i = 0; i < SERVO_COUNT; i++) {
     if (current_us[i] != target_us[i]) return true;
@@ -1704,15 +1788,18 @@ static bool anyServoOrRingMoving() {
   return false;
 }
 
+// Picks the wait before the next servo sound.
 static uint32_t chooseNextRandomServoFxDelayMs() {
   return SERVO_FX_MIN_GAP_MS + (uint32_t)random((long)(SERVO_FX_MAX_GAP_MS - SERVO_FX_MIN_GAP_MS + 1UL));
 }
 
+// Resets the servo sound timer.
 static void resetRandomServoFxScheduler(uint32_t nowMs, bool keepArmed) {
   randomServoFxArmed = keepArmed;
   nextRandomServoFxAtMs = nowMs + SERVO_FX_RESTART_DELAY_MS;
 }
 
+// Plays a random servo sound.
 static void triggerRandomServoFx() {
   // Do not stack servo FX on top of another servo FX. Let the current one finish
   // unless this particular sound was randomly tagged to stop when motion ends.
@@ -1730,6 +1817,7 @@ static void triggerRandomServoFx() {
   }
 }
 
+// Adds servo sounds while parts are moving.
 static void serviceRandomServoFx(uint32_t nowMs) {
   static bool wasMotionActive = false;
   bool motionActive = anyServoOrRingMoving();
@@ -1777,6 +1865,7 @@ static void serviceRandomServoFx(uint32_t nowMs) {
 }
 
 // Read Nav stick (compatible with LeftHat/RightHat variance)
+// Reads a controller's analog stick.
 static inline void readNavStick(PS3BT *nav,
                                 float &x, float &y,
                                 uint8_t &rawX, uint8_t &rawY,
@@ -1800,6 +1889,7 @@ static inline void readNavStick(PS3BT *nav,
 // This directly changes ATmega2560 timer prescalers for motor-PWM pins.  Do not casually remove or
 // rewrite this if motor noise/response is acceptable.  Note that Timer5 covers pins 44/45/46:
 // pin 44 is a drive PWM output while pin 46 is used as FastLED DIGITAL data (not analogWrite PWM).
+// Raises motor PWM frequency to reduce whine.
 void setupHighFreqPWM() {
   // Timer3 (pin 5)
   TCCR3B = (TCCR3B & 0b11111000) | 0x01; // prescaler = 1
@@ -1828,11 +1918,13 @@ const uint16_t PCA_FREQ_HZ = 50;
 Adafruit_PWMServoDriver pca0 = Adafruit_PWMServoDriver(PCA0_ADDR);
 Adafruit_PWMServoDriver pca1 = Adafruit_PWMServoDriver(PCA1_ADDR);
 
+// Returns servo board 0 or 1.
 static inline Adafruit_PWMServoDriver& pcaByIndex(uint8_t idx) {
   return (idx == 0) ? pca0 : pca1;
 }
 
 // Utility: microseconds -> PCA ticks
+// Converts a pulse width in microseconds to PCA9685 ticks.
 static inline uint16_t usToTicks(uint16_t us, uint16_t freqHz) {
   // 1 second = 1,000,000 us, one cycle = 1/freq
   // ticks = us / (period_us/4096)
@@ -1856,6 +1948,7 @@ static inline uint16_t usToTicks(uint16_t us, uint16_t freqHz) {
 //   world pitch is transformed into local pitch+roll as yaw changes,
 //   so the face keeps the same world "look up/down" while rotating.
 
+// Dead zone for the head stick.
 static inline float applyDeadF(float v, float dead) {
   if (v > -dead && v < dead) return 0.0f;
   // rescale outside deadzone to keep full range feel
@@ -1863,6 +1956,7 @@ static inline float applyDeadF(float v, float dead) {
   return (v + dead) / (1.0f - dead);
 }
 
+// Converts -1..+1 to a servo pulse within its limits.
 static inline uint16_t axisToUs(const ServoDef &d, float axis) {
   axis = clampf(axis, -1.0f, 1.0f);
 
@@ -1882,6 +1976,7 @@ static inline uint16_t axisToUs(const ServoDef &d, float axis) {
 
 }
 
+// Converts a servo pulse back to -1..+1.
 static inline float usToAxis(const ServoDef &d, uint16_t us) {
   int32_t delta = (int32_t)us - (int32_t)d.neutral_us;
   // invert axisToUs direction multiply
@@ -1933,6 +2028,7 @@ static const float ROLL_GAIN  = 0.75f;   // affects BOTH manual roll and yaw-gen
 static const float YAW_MAX_DEG = 80.0f;
 
 // returns 0 raised, 1 lowered
+// How low the head is: 0 raised, 1 lowered.
 static inline float headLowered01() {
   const ServoDef &h = servoDef[S_HEAD_HEIGHT];
   float span = (float)h.max_us - (float)h.min_us;
@@ -1949,6 +2045,7 @@ static inline float headLowered01() {
   return 1.0f - t;
 }
 
+// Reduces head pitch range when the head is low.
 static inline float limitPitchByHeight(float p) {
   float lowered = headLowered01();
 
@@ -1963,6 +2060,7 @@ static inline float limitPitchByHeight(float p) {
   return clampf(p, down, up);
 }
 
+// Converts the head rotation pulse to degrees.
 static inline float yawDegFromUs(uint16_t yawUs) {
   const ServoDef &y = servoDef[S_HEAD_ROT];
 
@@ -1982,6 +2080,7 @@ static inline float yawDegFromUs(uint16_t yawUs) {
 }
 
 //static inline void updateTiltTargetsYaw
+// Starts head control from the current pose to avoid jumps.
 static inline void syncHeadMixerFromServos() {
   // Set mixer state to match current physical head pose (prevents snap on connect)
   g_yawTargetF        = (float)current_us[S_HEAD_ROT];
@@ -1998,6 +2097,7 @@ static inline void syncHeadMixerFromServos() {
   g_rollCmd  = clampf(r / ROLL_GAIN,  -1.0f, 1.0f);
 }
 
+// Mixes pitch and roll into the two tilt servos, allowing for head rotation.
 void updateTiltTargetsYawAware() {
   // 1) Get WORLD pitch and apply head-height limiter
   float pitchWorld = limitPitchByHeight(g_pitchCmd);
@@ -2059,25 +2159,37 @@ const uint16_t TILT_DEV_US_AT_LOW  = 20;  // allowed deviation from neutral when
 const uint16_t TILT_DEV_US_AT_HIGH = 350;  // allowed deviation from neutral when head is HIGH
 
 // -------- PS3 helpers for servo side --------
+// True while a button is held.
 static inline bool btn(PS3BT *nav, uint8_t b) { return nav->getButtonPress((ButtonEnum)b); }
+// Stick left/right raw value.
 static inline uint8_t hatX(PS3BT *nav) { return nav->getAnalogHat(LeftHatX); }
+// Stick up/down raw value.
 static inline uint8_t hatY(PS3BT *nav) { return nav->getAnalogHat(LeftHatY); }
 
+// Centres the X value on zero.
 static inline int16_t signedHatX(uint8_t raw) { return (int16_t)raw - 127; }
+// Centres the Y value on zero.
 static inline int16_t signedHatY(uint8_t raw) { return (int16_t)raw - 127; }
 
+// True while D-pad Up is held.
 static inline bool dpadUp(PS3BT *nav)    { return btn(nav, UP); }
+// True while D-pad Down is held.
 static inline bool dpadDown(PS3BT *nav)  { return btn(nav, DOWN); }
+// True while D-pad Left is held.
 static inline bool dpadLeft(PS3BT *nav)  { return btn(nav, LEFT); }
+// True while D-pad Right is held.
 static inline bool dpadRight(PS3BT *nav) { return btn(nav, RIGHT); }
 
+// Flips a movement step for reversed servos.
 static inline int16_t applyDirDelta(ServoId id, int16_t delta) {
   return (int16_t)((int32_t)delta * (int32_t)servoDef[id].direction);
 }
+// Keeps a servo target inside its limits.
 static inline void clampTarget(ServoId id) {
   if (target_us[id] < servoDef[id].min_us) target_us[id] = servoDef[id].min_us;
   if (target_us[id] > servoDef[id].max_us) target_us[id] = servoDef[id].max_us;
 }
+// Moves a servo target by one step.
 static inline void nudgeTarget(ServoId id, int16_t deltaDirApplied) {
   int32_t v = (int32_t)target_us[id] + (int32_t)deltaDirApplied;
   if (v < 0) v = 0;
@@ -2086,6 +2198,7 @@ static inline void nudgeTarget(ServoId id, int16_t deltaDirApplied) {
 }
 
 
+// Limits an unsigned value to lo..hi.
 static inline uint16_t clampU16(uint16_t v, uint16_t lo, uint16_t hi) {
   if (v < lo) return lo;
   if (v > hi) return hi;
@@ -2093,6 +2206,7 @@ static inline uint16_t clampU16(uint16_t v, uint16_t lo, uint16_t hi) {
 }
 
 // ============================ HEAD TILT SAFETY ============================
+// Restricts head tilt more as the head gets lower.
 static uint16_t safeTiltClamp(ServoId tiltServo, uint16_t desiredUs) {
   // Head height normalized 0..1 where:
   //   t = 0.0  -> physically LOW / retracted (most restrictive)
@@ -2121,7 +2235,6 @@ static uint16_t safeTiltClamp(ServoId tiltServo, uint16_t desiredUs) {
   float dev = TILT_DEV_US_AT_LOW + tt * (TILT_DEV_US_AT_HIGH - TILT_DEV_US_AT_LOW);
 
 
-
   const ServoDef &sd = servoDef[tiltServo];
   int32_t n  = (int32_t)sd.neutral_us;
   int32_t lo = n - (int32_t)dev;
@@ -2134,11 +2247,13 @@ static uint16_t safeTiltClamp(ServoId tiltServo, uint16_t desiredUs) {
   return clampU16(desiredUs, (uint16_t)lo, (uint16_t)hi);
 }
 
+// Applies the tilt limit to both tilt targets.
 static void enforceHeadSafety() {
   // If head height is low, tilt targets might now be illegal. Pull them in.
   target_us[S_HEAD_TILT_L] = safeTiltClamp(S_HEAD_TILT_L, target_us[S_HEAD_TILT_L]);
   target_us[S_HEAD_TILT_R] = safeTiltClamp(S_HEAD_TILT_R, target_us[S_HEAD_TILT_R]);
 }
+// Sends one pulse to a servo, with limits applied.
 static void writeServoUs(ServoId id, uint16_t us) {
   ServoDef &sd = servoDef[id];
   // Absolute clamp first.
@@ -2154,6 +2269,7 @@ static void writeServoUs(ServoId id, uint16_t us) {
   pca.setPWM(sd.channel, 0, ticks);
 }
 
+// Jumps all servos to their targets immediately.
 static void applyPoseNowFromTargets() {
   for (uint8_t i = 0; i < SERVO_COUNT; i++) {
     current_us[i] = target_us[i];
@@ -2161,6 +2277,7 @@ static void applyPoseNowFromTargets() {
   }
 }
 
+// Sets every servo to neutral.
 static void initPoseToNeutral() {
   for (uint8_t i = 0; i < SERVO_COUNT; i++) {
     target_us[i]  = servoDef[i].neutral_us;
@@ -2169,6 +2286,7 @@ static void initPoseToNeutral() {
   applyPoseNowFromTargets();
 }
 
+// Averages all four wheel heights.
 static void equalizeAllWheelsOnce() {
   // Set all wheel heights to the average of current targets to keep them aligned.
   uint32_t sum = 0;
@@ -2184,6 +2302,7 @@ static void equalizeAllWheelsOnce() {
 }
 
 
+// Matches left and right wheels, front and rear separately.
 static void equalizeLeftRightOnce() {
   // Make FL=FR and RL=RR (equalize each axle left/right)
   uint16_t frontAvg = (uint16_t)(((uint32_t)target_us[S_FL_WHEEL_H] + (uint32_t)target_us[S_FR_WHEEL_H]) / 2);
@@ -2194,6 +2313,7 @@ static void equalizeLeftRightOnce() {
   target_us[S_RR_WHEEL_H] = rearAvg;
 }
 
+// Matches front and rear wheels, left and right separately.
 static void equalizeFrontRearOnce() {
   // Make FL=RL and FR=RR (equalize each side front/rear)
   uint16_t leftAvg  = (uint16_t)(((uint32_t)target_us[S_FL_WHEEL_H] + (uint32_t)target_us[S_RL_WHEEL_H]) / 2);
@@ -2205,6 +2325,7 @@ static void equalizeFrontRearOnce() {
 }
 
 
+// Wheel-height step size for one update.
 static inline uint16_t wheelStepUs(ServoId /*id*/, uint16_t dtMs) {
   // Wheel-height tuning:
   // Use ONE common step size for all wheel-height servos so they stay synchronized,
@@ -2237,7 +2358,7 @@ static inline uint16_t wheelStepUs(ServoId /*id*/, uint16_t dtMs) {
 }
 
 
-
+// Sets all targets to the parked (turtle) pose.
 static void applyTurtlePose() {
   // "Park" pose: wheels down (accounting for reversed wheel-height servos),
   // body mostly in, wheelbase retracted, head DOWN + neutral/flat.
@@ -2288,6 +2409,7 @@ static const uint8_t  g_hatCaptureSamples = 12;
 static const int16_t  HAT_DEADZONE = 18;  // legacy/unused; do not tune this expecting head-stick changes
 
 // ---------- Servo motion update ----------
+// Moves each servo toward its target at its speed limit.
 static void updateServoMotion(uint16_t dtMs) {
   // Keep head tilts within safe limits based on current head height target.
   enforceHeadSafety();
@@ -2338,7 +2460,7 @@ struct Edge {
 Edge e_turtle;
 Edge e_restore;
 
-// Primary (D-pad) controls on Nav2
+// Nav1: body, wheels, wheelbase, turtle and restore.
 static void processPrimaryControls() {
   // PRIMARY controller = Nav1 (Drive + Body/Wheels/Wheelbase/Turtle)
   PS3BT *nav = Nav1;
@@ -2366,7 +2488,7 @@ static void processPrimaryControls() {
     turtleActive = true;
     applyTurtlePose();
   }
-  if (e_restore.rising(restoreCombo)) {
+  if (e_restore.rising(restoreCombo) && turtleActive) {
     for (uint8_t i = 0; i < SERVO_COUNT; i++) target_us[i] = savedPose_us[i];
     turtleActive = false;
   }
@@ -2534,6 +2656,7 @@ static void processPrimaryControls() {
 //   L1+CROSS      = RESERVED for eye-ring toggle (so head height does not change)
 //   L1+CIRCLE     = RESERVED for eye dim toggle
 // Uses yaw-aware tilt mixer so "look up" stays consistent while rotating.
+// Nav2: head rotation, pitch, roll and height.
 static void processSecondaryControls() {
   PS3BT *nav = Nav2;
   if (!Nav2->PS3NavigationConnected) return;
@@ -2690,6 +2813,7 @@ static void processSecondaryControls() {
 float cmdFL = 0, cmdFR = 0, cmdRL = 0, cmdRR = 0;
 uint32_t lastDriveMs = 0;
 
+// Runs once at power-up: sound, LEDs, motors, servos, then Bluetooth.
 void setup() {
   Serial.begin(115200);
 
@@ -2736,11 +2860,19 @@ void setup() {
   pca1.begin();
   pca0.setPWMFreq(PCA_FREQ_HZ);
   pca1.setPWMFreq(PCA_FREQ_HZ);
-     Wire.setWireTimeout(3000,true); //Change-edit-add 12232026 - This prevents system lockout when upper structure is removed.
+     Wire.setWireTimeout(3000,true);
 
   initPoseToNeutral();
   applyTurtlePose();
   applyPoseNowFromTargets();
+
+  // Light the LEDs once before pairing starts.
+  renderStatusLeds();
+  FastLED.show();
+
+  // These block for about 4 s, so run them before Bluetooth is started.
+  chirpSetGlobalVolume(CHIRP_GLOBAL_BASE_VOLUME);
+  vt4RecallNormalSceneAtStartup();
 
   // USB Host Shield init
   if (Usb.Init() == -1) {
@@ -2751,9 +2883,6 @@ void setup() {
 
   Nav1->attachOnInit(onInitNav1);
   Nav2->attachOnInit(onInitNav2);
-
-  chirpSetGlobalVolume(CHIRP_GLOBAL_BASE_VOLUME);
-  vt4RecallNormalSceneAtStartup();
 
   Serial.println(F("Waiting for TWO PS3 Nav connections... (Nav1=DRIVE, Nav2=SERVOS)"));
 
@@ -2769,16 +2898,32 @@ void setup() {
   lastDriveMs = millis();
 }
 
+// Prints controller and turtle-pose changes to help diagnose lost controls.
+static void reportStatusChanges() {
+  static bool prev1 = false, prev2 = false, prevTurtle = false;
+  const bool n1 = Nav1->PS3NavigationConnected;
+  const bool n2 = Nav2->PS3NavigationConnected;
+  if (n1 != prev1) { Serial.println(n1 ? F("Nav1 connected") : F("Nav1 LOST")); prev1 = n1; }
+  if (n2 != prev2) { Serial.println(n2 ? F("Nav2 connected") : F("Nav2 LOST")); prev2 = n2; }
+  if (turtleActive != prevTurtle) {
+    Serial.println(turtleActive ? F("Turtle ON: body/head locked") : F("Turtle OFF"));
+    prevTurtle = turtleActive;
+  }
+}
+
+// Main loop: controllers, driving, servos, rings, sound and LEDs.
 void loop() {
   Usb.Task();
   pollChirpRx();
   serviceDriveLoopRestarts();
+  reportStatusChanges();
 
   // Drive is allowed with ONLY the primary controller (Nav1) connected.
   // All *manual* servo/head controls are locked out unless Nav2 is also connected.
   // If Nav2 disconnects after being connected, we automatically command TURTLE.
   if (!Nav1->PS3NavigationConnected) { 
     allStop();
+    cmdFL = cmdFR = cmdRL = cmdRR = 0;   // ramp from zero after reconnect
     stopAllRings();
     stopDriveSounds();
     setStutterActive(false);
@@ -2800,6 +2945,8 @@ void loop() {
   prevNav2Conn = nav2Conn;
 
   uint32_t now = millis();
+  // Sounds, rings and servos wait for both controllers, or 25 s after boot.
+  const bool startupDone = bothNavsConnected() || now > 25000;
 
   // ---------------- DRIVE update (Nav1) ----------------
   float dt = (now - lastDriveMs) / 1000.0f;
@@ -2843,15 +2990,17 @@ void loop() {
   motorWriteRaw(M_RL, cmdRL, cap);
   motorWriteRaw(M_RR, cmdRR, cap);
  
- if (bothNavsConnected() || now > 25000) { //Change-edit-add 12262026
-  updateDriveSoundsFromMotion();
-  serviceRandomDriveFx(now);
- }  //Change-edit-add 12262026
+ if (startupDone) {
+  if (!musicMode) {
+    updateDriveSoundsFromMotion();
+    serviceRandomDriveFx(now);
+  }
+ }
   bool bodyMoveHeld = false;
-  if (bothNavsConnected()) { //Change-edit-add 12262026
+  if (bothNavsConnected()) {
     bodyMoveHeld = dpadUp(Nav1) || dpadDown(Nav1);
     }
-  if (bothNavsConnected() || now > 25000) {
+  if (startupDone) {
   updateBodyRings(now, bodyMoveHeld);
 
   // ---------------- SERVO inputs + motion tick (Nav2) ----------------
@@ -2873,12 +3022,13 @@ void loop() {
     lastServoMs = now;
     updateServoMotion(dtServo);
     }
-  } //Change-edit-add 12262026
-if (bothNavsConnected() || now > 25000) { //Change-edit-add 12262026
-  serviceRandomServoFx(now);
+  }
+if (startupDone) {
+  if (!musicMode) serviceRandomServoFx(now);
 
   handleSoundControls();
-} //Change-edit-add 12262026
+  handleMusicButtons();
+}
   // Keep LED animation and Nav2 combo handling running during normal operation.
   updateStatusLeds(now);
 }
