@@ -394,7 +394,7 @@ static HardwareSerial &CHIRP = Serial2;
 static HardwareSerial &MIDI  = Serial3;
 static const bool CHIRP_RX_ENABLED = true;
 static const bool CHIRP_FORCE_SIMPLE_MODE = false;
-static const bool SOUND_DEBUG = false; // EDIT-CHANGE 12222026 changed from True to False _ this stops the CHIRP from sending constant status messages for debugging. only change to True for debugging
+static const bool SOUND_DEBUG = true; // EDIT-CHANGE 12222026 changed from True to False _ this stops the CHIRP from sending constant status messages for debugging. only change to True for debugging
 
 // VT-4 scene recall
 // Roland VT-4 MIDI setup.
@@ -1025,6 +1025,7 @@ static void pollChirpRx() {
     if (c == '\n' || c == '\r') {
       if (pos > 0) {
         line[pos] = '\0';
+        Serial.print(F("CHIRP< ")); Serial.println(line);  // debug: show replies
         handleChirpLine(line);
         pos = 0;
       }
