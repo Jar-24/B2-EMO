@@ -2366,7 +2366,7 @@ static void processPrimaryControls() {
     turtleActive = true;
     applyTurtlePose();
   }
-  if (e_restore.rising(restoreCombo)) {
+  if (e_restore.rising(restoreCombo) && turtleActive) {  // STEP 2: only restore from turtle
     for (uint8_t i = 0; i < SERVO_COUNT; i++) target_us[i] = savedPose_us[i];
     turtleActive = false;
   }
@@ -2793,6 +2793,7 @@ void loop() {
   // If Nav2 disconnects after being connected, we automatically command TURTLE.
   if (!Nav1->PS3NavigationConnected) { 
     allStop();
+    cmdFL = cmdFR = cmdRL = cmdRR = 0;  // STEP 2: ramp from zero after reconnect
     stopAllRings();
     stopDriveSounds();
     setStutterActive(false);
