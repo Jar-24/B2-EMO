@@ -422,7 +422,7 @@ static void chirpSendLine(const char *line) {
   CHIRP.print(line);
   CHIRP.print("\r\n");
   CHIRP.flush();
-  if (SOUND_DEBUG) {
+  if (SOUND_DEBUG && strncmp(line, "VOL:", 4) != 0) {   // hide volume ramp
     Serial.print(F("CHIRP> "));
     Serial.println(line);
   }
@@ -803,7 +803,8 @@ static void applyDriveFadeVolumes(uint8_t drivePct) {
 
   if (SOUND_DEBUG) {
     uint32_t nowMs = millis();
-    if (lastDriveFadeDebugMs == 0 || (nowMs - lastDriveFadeDebugMs) >= 200) {
+    if (false)  // fade messages hidden
+      if (lastDriveFadeDebugMs == 0 || (nowMs - lastDriveFadeDebugMs) >= 200) {
       lastDriveFadeDebugMs = nowMs;
       Serial.print(F("Global fade vol="));
       Serial.println(fadeVol);
@@ -930,7 +931,7 @@ static void updateDriveSoundsFromMotion() {
   static int8_t lastReportedBand = -99;
   static uint8_t lastReportedPct = 255;
   static int lastFadeActive = -1;
-  if (SOUND_DEBUG && (newBand != lastReportedBand || drivePct != lastReportedPct || (int)driveStopFadeActive != lastFadeActive)) {
+  if (false && (newBand != lastReportedBand || drivePct != lastReportedPct || (int)driveStopFadeActive != lastFadeActive)) {
     Serial.print(F("Drive sound pct="));
     Serial.print(drivePct);
     Serial.print(F(" band="));
@@ -1025,7 +1026,7 @@ static void pollChirpRx() {
     if (c == '\n' || c == '\r') {
       if (pos > 0) {
         line[pos] = '\0';
-        Serial.print(F("CHIRP< ")); Serial.println(line);  // debug: show replies
+        if (strstr(line, "SVOL") == NULL) { Serial.print(F("CHIRP< ")); Serial.println(line); }
         handleChirpLine(line);
         pos = 0;
       }
@@ -2693,6 +2694,7 @@ uint32_t lastDriveMs = 0;
 
 void setup() {
   Serial.begin(115200);
+  Serial.println(F("QUIET DEBUG BUILD"));
 
   pinMode(AMP_VOL_UP_PIN, OUTPUT);
   pinMode(AMP_VOL_DN_PIN, OUTPUT);
