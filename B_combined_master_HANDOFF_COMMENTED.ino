@@ -3032,3 +3032,4 @@ if (startupDone) {
   // Keep LED animation and Nav2 combo handling running during normal operation.
   updateStatusLeds(now);
 }
+
